@@ -24,6 +24,10 @@ def fixture_file() -> Path:
     return ROOT / "fixtures" / FIXTURE_NAME
 
 
+def samples_file() -> Path:
+    return ROOT / "fixtures" / "bench_samples.json"
+
+
 def frontend_dir() -> Path:
     return ROOT / "frontend"
 

@@ -75,6 +75,41 @@ def destuff_dynamic(stuffed: str, unstuffed_len: int) -> str:
     return "".join(out)
 
 
+def destuff_all(stuffed: str) -> tuple[str, int]:
+    """去掉整段动态位流里的全部填充位，返回（未填充位串, 填充位数）。
+
+    与 destuff_dynamic 同一条规程，但不要求调用方事先给出还原长度，
+    供波形采样面对一段完整回放波形做还原；任何填充违规都抛 StuffError。
+    """
+    _check_alphabet(stuffed)
+    out: list[str] = []
+    run_bit = ""
+    run = 0
+    index = 0
+    count = 0
+    while index < len(stuffed):
+        bit = stuffed[index]
+        index += 1
+        out.append(bit)
+        if bit == run_bit:
+            run += 1
+        else:
+            run_bit = bit
+            run = 1
+        if run == 5:
+            if index >= len(stuffed):
+                raise StuffError("第五个相同位后面缺少填充位")
+            extra = stuffed[index]
+            index += 1
+            expect = "0" if bit == "1" else "1"
+            if extra != expect:
+                raise StuffError("填充位与前一位相同，语义被破坏")
+            count += 1
+            run_bit = extra
+            run = 1
+    return "".join(out), count
+
+
 def longest_run(bits: str) -> int:
     _check_alphabet(bits) if bits else None
     best = 0

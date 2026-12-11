@@ -44,5 +44,8 @@ def text_for(code: str) -> str:
     return REASON_TEXT.get(code, "未能归类的废帧")
 
 
-def pack(code: str) -> dict:
-    return {"code": code, "text": text_for(code)}
+def pack(code: str, detail: str | None = None) -> dict:
+    item = {"code": code, "text": text_for(code)}
+    if detail:
+        item["detail"] = detail
+    return item

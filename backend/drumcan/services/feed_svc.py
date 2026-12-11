@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from drumcan.services.decode_svc import judge
 from drumcan.services.guard_svc import bump_retry, commit_folio
-from drumcan.services.scrap_svc import write_scrap
+from drumcan.services.reject_svc import write_rejection
 
 
 def _slim(report: dict, keep_stream: bool) -> dict:
@@ -19,7 +19,7 @@ def _slim(report: dict, keep_stream: bool) -> dict:
     return data
 
 
-def ingest(conn, body: dict, operator_name: str, persist: bool) -> dict:
+def ingest(conn, body: dict, operator_name: str, persist: bool, branch: str = "feed") -> dict:
     report = judge(conn, body)
     if not persist:
         return {
@@ -27,8 +27,10 @@ def ingest(conn, body: dict, operator_name: str, persist: bool) -> dict:
             "disposition": "preview",
             "would": report["disposition"],
             "persisted": False,
+            "branch": branch,
             "folio_id": None,
             "scrap_id": None,
+            "reject_audit_id": None,
             "report": _slim(report, True),
         }
     if report["disposition"] == "retry":
@@ -38,21 +40,27 @@ def ingest(conn, body: dict, operator_name: str, persist: bool) -> dict:
             "disposition": "retry",
             "would": "retry",
             "persisted": True,
+            "branch": branch,
             "folio_id": bumped["folio_id"],
             "scrap_id": None,
+            "reject_audit_id": None,
             "retry_count": bumped["retry_count"],
             "received_ms": bumped["received_ms"],
             "report": _slim(report, False),
         }
     if report["disposition"] != "folio":
-        scrap_id = write_scrap(conn, report, operator_name)
+        # 口径甲：任何判定拒收（含填充位破坏）整笔进废帧匣并写拒收审计，
+        # 正式录包册在这一步零增；branch 标记来自帧投喂还是波形回放支路。
+        saved = write_rejection(conn, report, operator_name, branch=branch)
         return {
             "ok": True,
             "disposition": "scrap",
             "would": "scrap",
             "persisted": True,
+            "branch": branch,
             "folio_id": None,
-            "scrap_id": scrap_id,
+            "scrap_id": saved["scrap_id"],
+            "reject_audit_id": saved["audit_id"],
             "report": _slim(report, False),
         }
     folio_id = commit_folio(conn, report, operator_name)
@@ -61,7 +69,9 @@ def ingest(conn, body: dict, operator_name: str, persist: bool) -> dict:
         "disposition": "folio",
         "would": "folio",
         "persisted": True,
+        "branch": branch,
         "folio_id": folio_id,
         "scrap_id": None,
+        "reject_audit_id": None,
         "report": _slim(report, False),
     }

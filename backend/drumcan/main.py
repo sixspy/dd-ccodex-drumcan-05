@@ -10,7 +10,16 @@ from fastapi.staticfiles import StaticFiles
 
 from drumcan.config import PORT, frontend_dir
 from drumcan.db import connect, init_db
-from drumcan.routers import feed_rt, load_rt, logbook_rt, registry_rt, scrap_rt, session_rt
+from drumcan.routers import (
+    feed_rt,
+    load_rt,
+    logbook_rt,
+    monitor_rt,
+    registry_rt,
+    scrap_rt,
+    session_rt,
+    waveform_rt,
+)
 from drumcan.services.seed_svc import seed_if_empty
 
 
@@ -28,6 +37,8 @@ def create_app() -> FastAPI:
     app.include_router(logbook_rt.router)
     app.include_router(scrap_rt.router)
     app.include_router(load_rt.router)
+    app.include_router(waveform_rt.router)
+    app.include_router(monitor_rt.router)
 
     @app.exception_handler(HTTPException)
     def _http(_request, exc: HTTPException):

@@ -394,3 +394,108 @@ th { color: var(--dim); font-weight: 600; }
   .bus::before { display: none; }
   label { grid-template-columns: 1fr; }
 }
+
+/* ===== drumcan-05：健康监控条 / 波形采样面 / 填充闸门 ===== */
+.health-strip {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 8px 22px;
+  border-bottom: 1px solid var(--graphite-3);
+  background: #101418;
+  font-size: 13px;
+}
+.health-strip .health-dot {
+  width: 12px; height: 12px; border-radius: 50%;
+  background: var(--signal);
+  box-shadow: 0 0 10px var(--signal);
+  flex: 0 0 auto;
+}
+.health-strip.calm { color: var(--signal); }
+.health-strip.alarm {
+  background: linear-gradient(90deg, #2a1412, #1a1010);
+  border-bottom-color: var(--oxide);
+  color: #ffb4a8;
+  animation: health-pulse 1.6s ease-in-out infinite;
+}
+.health-strip.alarm .health-dot {
+  background: var(--oxide);
+  box-shadow: 0 0 12px var(--oxide);
+}
+.health-strip .health-text { font-size: 14px; letter-spacing: 0.04em; }
+.health-strip .health-meta { color: var(--dim); font-family: Consolas, monospace; font-size: 12px; }
+.health-strip.alarm .health-meta { color: #d99a8e; }
+@keyframes health-pulse {
+  0%, 100% { box-shadow: inset 0 0 0 rgba(225, 90, 74, 0); }
+  50% { box-shadow: inset 0 0 24px rgba(225, 90, 74, 0.28); }
+}
+
+.wave-panel {
+  grid-column: 1 / -1;
+  padding: 18px 20px 24px;
+  border-top: 1px solid var(--graphite-3);
+  background:
+    linear-gradient(rgba(225, 90, 74, 0.03) 1px, transparent 1px),
+    rgba(14, 17, 20, 0.96);
+  background-size: 28px 28px;
+}
+.wave-head { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+.wave-head h2 { margin: 0 0 10px; font-size: 18px; font-weight: 650; }
+.wave-rule { color: var(--oxide); font-size: 12px; font-family: Consolas, monospace; }
+.sample-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 10px; }
+.sample-chip {
+  display: inline-flex; flex-direction: column; align-items: flex-start;
+  background: var(--graphite-1); color: var(--ink);
+  border: 1px solid var(--graphite-3); padding: 6px 12px; font-family: Consolas, monospace; font-size: 13px;
+}
+.sample-chip small { color: var(--dim); font-size: 11px; margin-top: 2px; }
+.sample-chip.bad { border-color: rgba(225, 90, 74, 0.6); }
+.sample-chip.bad small { color: var(--oxide); }
+.sample-chip.on { border-color: var(--signal); box-shadow: 0 0 0 1px var(--signal) inset; }
+.sample-chip.bad.on { border-color: var(--oxide); box-shadow: 0 0 0 1px var(--oxide) inset; }
+.wave-desc { color: var(--dim); font-size: 13px; line-height: 1.7; margin: 4px 0 10px; max-width: 1100px; }
+.wave-label { display: grid; grid-template-columns: none; margin: 0 0 8px; font-size: 13px; color: var(--dim); }
+.wave-bits { min-height: 84px; font-size: 13px; line-height: 1.6; word-break: break-all; }
+button.line.danger { border-color: var(--oxide); color: var(--oxide); }
+button.line.danger:hover { background: rgba(225, 90, 74, 0.12); }
+
+.verdict { margin-top: 14px; padding: 14px 16px; border: 1px solid var(--graphite-3); }
+.verdict h3 { margin: 0 0 8px; font-size: 16px; }
+.verdict.rejected {
+  border-color: var(--oxide);
+  background: #241614;
+  border-left: 6px solid var(--oxide);
+}
+.verdict.rejected h3 { color: #ff9d8c; }
+.verdict.decoded {
+  border-color: var(--signal);
+  background: #122018;
+  border-left: 6px solid var(--signal);
+}
+.verdict.decoded h3 { color: var(--signal); }
+.verdict-msg { margin: 4px 0 8px; color: var(--ink); }
+.findings { margin: 0; padding-left: 0; list-style: none; }
+.findings li { padding: 4px 0; color: #ffc4b8; font-size: 13px; line-height: 1.6; word-break: break-all; }
+.verdict .bytes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 8px; }
+.verdict .byte {
+  min-width: 34px; height: 28px; padding: 0 6px; display: grid; place-items: center;
+  background: #0c0f12; border: 1px solid var(--graphite-3);
+  font-family: Consolas, monospace; font-size: 12px; color: var(--signal);
+}
+
+.gate-reject { border-color: var(--oxide) !important; border-left: 6px solid var(--oxide) !important; background: #241614 !important; }
+.gate-reject h3 { color: #ff9d8c; }
+.gate-title { color: #ffc4b8; font-size: 13px; }
+.gate-detail { color: #ffb4a8; font-size: 12px; line-height: 1.7; }
+.cut-detail { color: var(--dim); font-size: 11px; margin-top: 2px; max-width: 320px; }
+
+.health-card {
+  margin-bottom: 14px; padding: 12px 14px; border: 1px solid var(--graphite-3);
+  background: #101418;
+}
+.health-card.alarm { border-color: var(--oxide); background: #221412; }
+.health-card header { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.health-event { display: flex; gap: 10px; align-items: baseline; padding: 3px 0; font-size: 12px; color: #d9b0a6; }
+.health-event .tag { font-size: 11px; }
+.health-ok { color: var(--signal); font-size: 13px; margin: 6px 0 0; }

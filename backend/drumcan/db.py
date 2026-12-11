@@ -3,8 +3,13 @@
 from __future__ import annotations
 
 import sqlite3
+import threading
 
 from drumcan.config import db_path
+
+# 进程内写事务串行锁：两条支路（帧投喂 / 波形回放）并发灌入时，
+# 所有写库事务在本进程内排队，配合 busy_timeout 避免 SQLite 锁错误。
+WRITE_LOCK = threading.RLock()
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (
@@ -134,6 +139,31 @@ CREATE TABLE IF NOT EXISTS seq_cursor (
     last_sequence INTEGER NOT NULL,
     last_ms INTEGER NOT NULL
 );
+
+-- 拒收审计（口径甲）：位填充破坏等当场判废的波形在这里留下可追溯痕迹。
+-- 该表只追加、不参与正式录包册查询；破损波形永远不会据此晋升。
+CREATE TABLE IF NOT EXISTS reject_audit (
+    id INTEGER PRIMARY KEY,
+    sample_id TEXT NOT NULL DEFAULT '',
+    branch TEXT NOT NULL DEFAULT 'feed',
+    channel TEXT NOT NULL DEFAULT '',
+    arbitration_id INTEGER NOT NULL DEFAULT 0,
+    sequence INTEGER NOT NULL DEFAULT 0,
+    reason_codes TEXT NOT NULL DEFAULT '[]',
+    reason_detail TEXT NOT NULL DEFAULT '',
+    raw_bits_len INTEGER NOT NULL DEFAULT 0,
+    raw_fingerprint TEXT NOT NULL DEFAULT '',
+    raw_bits TEXT NOT NULL DEFAULT '',
+    scrap_id INTEGER,
+    folio_id INTEGER,
+    operator_name TEXT NOT NULL DEFAULT '',
+    created_epoch_ms INTEGER NOT NULL,
+    received_ms INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_reject_audit_epoch ON reject_audit(created_epoch_ms);
+CREATE INDEX IF NOT EXISTS idx_reject_audit_sample ON reject_audit(sample_id);
+CREATE INDEX IF NOT EXISTS idx_reject_audit_reason ON reject_audit(reason_codes);
 """
 
 
@@ -142,6 +172,7 @@ def connect() -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys=ON")
     conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA busy_timeout=8000")
     return conn
 
 

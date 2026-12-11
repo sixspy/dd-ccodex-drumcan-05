@@ -8,6 +8,7 @@ window.DrumPages.LoadPage = {
       windowMs: 1000,
       armed: 0,
       message: "",
+      health: null,
     };
   },
   watch: {
@@ -28,6 +29,8 @@ window.DrumPages.LoadPage = {
       this.channels = result.data.channels || [];
       this.armed = result.data.armed_cuts || 0;
       this.message = "";
+      const health = await window.DrumApi("/api/monitor/health?window_ms=3600000", {}, this.token);
+      if (health.status === 200) this.health = health.data;
     },
     width(item) {
       const pct = Math.max(0, Math.min(item.load_pct, 100));
@@ -40,7 +43,25 @@ window.DrumPages.LoadPage = {
   template: `
     <section class="duct-wrap" style="padding:16px 18px 28px">
       <h2>总线负载板</h2>
-      <p>灯色按占用时间除以窗口。越过门槛是越阈，不会再亮成平稳绿。</p>
+      <p>灯色按占用时间除以窗口。越过门槛是越阈，不会再亮成平稳绿；解码判废另看下方健康条。</p>
+      <article v-if="health" class="health-card" :class="health.status">
+        <header>
+          <span class="lamp" :class="health.tone">{{ health.bar_label }}（{{ health.status === 'alarm' ? '非健康齐套' : '健康齐套' }}）</span>
+          <button class="line" type="button" @click="reload">刷新健康</button>
+        </header>
+        <p class="mono">
+          窗口 {{ health.window_ms }}ms · 拒收 {{ health.counts.rejections_window }} 笔 ·
+          填充破坏 {{ health.counts.stuff_break_window }} 笔（帧投喂 {{ health.counts.feed_branch_window }} /
+          波形回放 {{ health.counts.waveform_replay_branch_window }}）·
+          累计填充破坏 {{ health.counts.stuff_break_total }} 笔
+        </p>
+        <div v-for="ev in health.last_stuff.slice(0,3)" :key="ev.id" class="health-event">
+          <span class="mono">{{ ev.sample_id || '未命名样本' }}</span>
+          <span class="tag" :class="{ off: true }">{{ ev.branch }}</span>
+          <span class="mono">{{ ev.reason_detail }}</span>
+        </div>
+        <p v-if="health.status === 'healthy'" class="health-ok">窗口内没有位填充破坏拒收，监控条保持齐套绿。</p>
+      </article>
       <div class="filters">
         <label>窗口毫秒 <input v-model.number="windowMs" type="number" min="100" /></label>
         <button class="line" type="button" @click="reload">重算</button>

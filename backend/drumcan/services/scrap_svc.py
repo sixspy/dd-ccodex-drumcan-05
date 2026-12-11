@@ -8,66 +8,12 @@ from drumcan.canfd.cuts import watch
 from drumcan.canfd.explain import hints_for
 from drumcan.services.clock_svc import peek_next
 from drumcan.services.guard_svc import wall_now
+from drumcan.services.reject_svc import write_rejection
 
 
-def write_scrap(conn, report: dict, operator_name: str) -> int:
-    ms = peek_next(conn)
-    wall = wall_now()
-    wire = report.get("wire") or {}
-    reasons = report.get("reasons") or []
-    summary = "；".join(item["text"] for item in reasons) or "未能归类的废帧"
-    arb = report.get("arbitration") or {}
-    dlc = report.get("dlc") or {}
-    seq = report.get("sequence") or {}
-    conn.execute("BEGIN")
-    try:
-        cur = conn.execute(
-            """
-            INSERT INTO scrap_bin (
-                channel, arbitration_id, extended, dlc, payload_hex, sequence,
-                reasons, summary, received_ms, wall_text, operator_name,
-                nom_bits, dat_bits, nominal_bitrate, data_bitrate
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-            """,
-            (
-                report.get("channel") or "",
-                int(arb.get("value") or 0),
-                1 if arb.get("extended") else 0,
-                int(dlc.get("code") or 0) if dlc.get("code") is not None else 0,
-                report.get("payload_hex") or "",
-                int(seq.get("value") or 0) if seq.get("value") is not None else 0,
-                json.dumps(reasons, ensure_ascii=False),
-                summary,
-                ms,
-                wall,
-                operator_name,
-                int(wire.get("nom_bits") or 0),
-                int(wire.get("dat_bits") or 0),
-                int(report.get("nominal_bitrate") or 0),
-                int(report.get("data_bitrate") or 0),
-            ),
-        )
-        scrap_id = int(cur.lastrowid)
-        conn.execute(
-            """
-            INSERT INTO occupancy (
-                channel, nom_bits, dat_bits, nominal_bitrate, data_bitrate, at_ms, source
-            ) VALUES (?, ?, ?, ?, ?, ?, 'scrap')
-            """,
-            (
-                report.get("channel") or "",
-                int(wire.get("nom_bits") or 0),
-                int(wire.get("dat_bits") or 0),
-                int(report.get("nominal_bitrate") or 0),
-                int(report.get("data_bitrate") or 0),
-                ms,
-            ),
-        )
-        conn.execute("COMMIT")
-    except Exception:
-        conn.execute("ROLLBACK")
-        raise
-    return scrap_id
+def write_scrap(conn, report: dict, operator_name: str, branch: str = "feed") -> int:
+    """废帧写入的兼容入口：统一走 reject_svc 的整笔拒收留痕。"""
+    return int(write_rejection(conn, report, operator_name, branch=branch)["scrap_id"])
 
 
 def _public_row(row) -> dict:

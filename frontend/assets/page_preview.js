@@ -37,6 +37,9 @@ window.DrumPages.PreviewPage = {
     },
   },
   methods: {
+    reasonText: function (item) {
+      return item.detail ? item.text + "：" + item.detail : item.text;
+    },
     async decode() {
       this.busy = true;
       this.message = "";
@@ -74,8 +77,13 @@ window.DrumPages.PreviewPage = {
       <div v-if="report" class="grid-2" style="margin-top:14px">
         <article class="card">
           <h3>处置</h3>
-          <p>若落库将是 {{ would }} 。原因 {{ report.reasons.length ? report.reasons.map(item => item.text).join("；") : "没有" }}</p>
-          <p>干净：{{ report.clean ? "是" : "否" }}　电控：{{ report.ecu_name || "未填" }}</p>
+          <p>若落库将是 {{ would }} 。原因 {{ report.reasons.length ? report.reasons.map(item => reasonText(item)).join("；") : "没有" }}</p>
+          <p>干净：{{ report.clean ? "是" : "否" }}　电控：{{ report.ecu_name || "未填" }}　样本：{{ report.sample_id || "未标注" }}</p>
+        </article>
+        <article v-if="report.stuff_findings && report.stuff_findings.length" class="card gate-reject">
+          <h3>位填充规程闸门 · 判废</h3>
+          <p class="gate-title">波形连续五个相同电平后缺少反相填充位，比特边界错位，禁止拆成有效信号。</p>
+          <p v-for="(f, i) in report.stuff_findings" :key="i" class="bits gate-detail">[{{ f.code }}] {{ f.detail }}</p>
         </article>
         <article class="card">
           <h3>仲裁</h3>
@@ -113,7 +121,9 @@ window.DrumPages.PreviewPage = {
           <tbody>
             <tr v-for="cut in cuts" :key="cut.cut">
               <td>{{ cut.cut }}</td>
-              <td>{{ cut.title }}</td>
+              <td>{{ cut.title }}
+                <div v-if="cut.observation && cut.observation.detail" class="mono cut-detail">{{ cut.observation.detail }}</div>
+              </td>
               <td class="mono">{{ cut.armed ? "武装" : "未武装" }}</td>
             </tr>
           </tbody>

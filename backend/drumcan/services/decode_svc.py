@@ -18,7 +18,7 @@ from drumcan.canfd.layout import build_fields
 from drumcan.canfd.reasons import pack
 from drumcan.canfd.remote_frame import verdict as remote_verdict
 from drumcan.canfd.sequence import classify, in_range
-from drumcan.canfd.stuff import StuffError, audit_dynamic, destuff_dynamic
+from drumcan.canfd.stuff_gate import audit_waveform
 from drumcan.canfd.timing import inspect_channel
 from drumcan.canfd.wire import account_public, build_stream
 from drumcan.config import retx_window_ms
@@ -26,28 +26,37 @@ from drumcan.services.clock_svc import cursor_of, peek_next
 from drumcan.services.registry_svc import find_ecu, get_channel, list_filters
 
 CHANNEL_RE = re.compile(r"^[A-Za-z0-9_\-]{1,16}$")
+SAMPLE_ID_RE = re.compile(r"^[A-Za-z0-9_\-]{1,64}$")
 
 
 class ReasonBag:
     def __init__(self) -> None:
-        self._codes: list[str] = []
+        self._items: list[tuple[str, str | None]] = []
 
-    def add(self, code: str) -> None:
-        if code not in self._codes:
-            self._codes.append(code)
+    def add(self, code: str, detail: str | None = None) -> None:
+        for index, (existing, _old_detail) in enumerate(self._items):
+            if existing == code:
+                # 同一原因保留第一条精确细节，不覆盖更具体的规程诊断。
+                if detail and not self._items[index][1]:
+                    self._items[index] = (code, detail)
+                return
+        self._items.append((code, detail))
 
     def extend(self, codes: list[str]) -> None:
         for code in codes:
             self.add(code)
 
     def items(self) -> list[dict]:
-        return [pack(code) for code in self._codes]
+        return [pack(code, detail) for code, detail in self._items]
 
     def codes(self) -> list[str]:
-        return list(self._codes)
+        return [code for code, _detail in self._items]
+
+    def details(self) -> dict[str, str]:
+        return {code: detail for code, detail in self._items if detail}
 
     def __bool__(self) -> bool:
-        return bool(self._codes)
+        return bool(self._items)
 
 
 def _optional_int(value):
@@ -60,6 +69,9 @@ def _optional_int(value):
 
 def judge(conn, body: dict) -> dict:
     bag = ReasonBag()
+    sample_id = str(body.get("sample_id") or "").strip()
+    if sample_id and not SAMPLE_ID_RE.match(sample_id):
+        sample_id = sample_id[:64]
     channel_name = str(body.get("channel") or "").strip()
     if not CHANNEL_RE.match(channel_name):
         bag.add("channel_shape" if channel_name else "channel_unknown")
@@ -187,17 +199,24 @@ def judge(conn, body: dict) -> dict:
         unstuffed = account.unstuffed
 
     raw_bits = body.get("raw_dyn_bits")
+    raw_normalized = ""
+    stuff_findings: list[dict] = []
     if isinstance(raw_bits, str) and raw_bits.strip():
-        raw_bits = "".join(raw_bits.split())
-        if unstuffed:
-            try:
-                restored = destuff_dynamic(raw_bits, len(unstuffed))
-                if restored != unstuffed or audit_dynamic(raw_bits):
-                    bag.add("stuff_break")
-            except StuffError:
-                bag.add("stuff_break")
-        else:
-            bag.add("stuff_short")
+        raw_normalized = "".join(raw_bits.split())
+        # drumcan-05 口径甲：位填充规程是硬闸门。纯协议扫描 + 与字段
+        # 拼接的逐位交叉核对，任一违规都带精确细节进原因袋，处置必为废帧。
+        stuff_findings = audit_waveform(
+            raw_normalized,
+            expected_len=len(unstuffed) if unstuffed else None,
+            canonical=unstuffed or None,
+        )
+        for finding in stuff_findings:
+            bag.add(finding.get("code") or "stuff_break", finding.get("detail"))
+        if not stuff_findings and not unstuffed:
+            bag.add(
+                "stuff_short",
+                "原始波形通过了填充扫描，但缺少可对照的字段位流，无法确认还原边界",
+            )
     else:
         raw_bits = ""
 
@@ -251,6 +270,7 @@ def judge(conn, body: dict) -> dict:
     }
     first_filter = hits[0] if hits else (filters[0] if filters else None)
     snapshot = {
+        "sample_id": sample_id,
         "channel": channel_name,
         "dlc": dlc_code,
         "payload_len": actual_len if payload is not None else None,
@@ -267,7 +287,8 @@ def judge(conn, body: dict) -> dict:
         "registered": ecu is not None,
         "filter_value": int(first_filter["id_value"]) if first_filter else None,
         "filter_mask": int(first_filter["id_mask"]) if first_filter else None,
-        "raw_dyn_bits": raw_bits,
+        "raw_dyn_bits": raw_normalized,
+        "stuff_findings": stuff_findings,
         "unstuffed": unstuffed,
         "unstuffed_len": len(unstuffed) if unstuffed else None,
         "sequence": sequence,
@@ -300,6 +321,9 @@ def judge(conn, body: dict) -> dict:
     return {
         "channel": channel_name,
         "channel_note": channel["note"] if channel else "",
+        "sample_id": sample_id,
+        "raw_dyn_bits": raw_normalized,
+        "stuff_findings": stuff_findings,
         "arbitration": arb_view,
         "dlc": dlc_view,
         "brs": describe_brs(brs, brs_data, nominal, data_rate),
